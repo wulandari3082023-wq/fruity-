@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fruit Shooter Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(45deg, #ff9a9e, #fecfef, #fecfef, #fad0c4); /* Wallpaper abstrak cocotte */
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        canvas { border: 2px solid #333; background: linear-gradient(to bottom, #87CEEB, #98FB98); }
+        #login { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(255,255,255,0.9); padding: 30px; border-radius: 15px; text-align: center; }
+        input { margin: 10px; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; }
+        button { padding: 10px 20px; font-size: 16px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #45a049; }
+        #ui { position: absolute; top: 10px; left: 10px; color: white; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
+        #controls { position: absolute; bottom: 20px; left: 20px; display: flex; flex-direction: column; align-items: center; }
+        .stick { width: 100px; height: 100px; border: 3px solid #333; border-radius: 50%; position: relative; background: rgba(255,255,255,0.3); margin-bottom: 20px; }
+        .knob { width: 30px; height: 30px; background: #333; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        #shoot { width: 80px; height: 80px; background: #ff4444; border-radius: 50%; border: none; font-size: 18px; color: white; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="login">
+        <h2>Masuk ke Fruit Shooter</h2>
+        <input type="text" id="username" placeholder="Username" required>
+        <br>
+        <button onclick="login()">Masuk</button>
+    </div>
+    <div id="ui" style="display:none;">
+        <div>Poin: <span id="score">0</span></div>
+        <div>Nyawa: <span id="lives">3</span></div>
+    </div>
+    <canvas id="gameCanvas" width="800" height="600" style="display:none;"></canvas>
+    <div id="controls" style="display:none;">
+        <div class="stick" id="joystick">
+            <div class="knob" id="knob"></div>
+        </div>
+        <button id="shoot" onclick="shoot()">Tembak!</button>
+    </div>
+
+    <script>
+        let canvas, ctx, player = {x: 400, y: 500, vx:0, vy:0, speed: 3};
+        let bullets = [], fruits = [], score = 0, lives = 3, gameRunning = false;
+        let joystick = {angle:0, active:false}, username = '';
+        const joystickElem = document.getElementById('joystick');
+        const knob = document.getElementById('knob');
+
+        function login() {
+            username = document.getElementById('username').value || 'Player';
+            if (username) {
+                document.getElementById('login').style.display = 'none';
+                document.getElementById('ui').style.display = 'block';
+                document.getElementById('gameCanvas').style.display = 'block';
+                document.getElementById('controls').style.display = 'block';
+                canvas = document.getElementById('gameCanvas');
+                ctx = canvas.getContext('2d');
+                gameLoop();
+                spawnFruits();
+                setupJoystick();
+            }
+        }
+
+        function setupJoystick() {
+            joystickElem.addEventListener('mousedown', (e) => { joystick.active = true; updateJoystick(e); });
+            joystickElem.addEventListener('mousemove', (e) => { if (joystick.active) updateJoystick(e); });
+            joystickElem.addEventListener('mouseup', () => { joystick.active = false; player.vx = 0; player.vy = 0; });
+            document.addEventListener('mousemove', (e) => { if (joystick.active) updateJoystick(e); });
+            document.addEventListener('mouseup', () => { joystick.active = false; player.vx = 0; player.vy = 0; });
+        }
+
+        function updateJoystick(e) {
+            const rect = joystickElem.getBoundingClientRect();
+            let dx = e.clientX - (rect.left + rect.width/2);
+            let dy = e.clientY - (rect.top + rect.height/2);
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist > 40) {
+                dx = (dx / dist) * 40;
+                dy = (dy / dist) * 40;
+            }
+            knob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystick.angle = Math.atan2(dy, dx);
+            player.vx = Math.cos(joystick.angle) * player.speed;
+            player.vy = Math.sin(joystick.angle) * player.speed;
+        }
+
+        function shoot() {
+            bullets.push({x: player.x, y: player.y, vx: 0, vy: -8});
+        }
+
+        function spawnFruits() {
+            if (Math.random() < 0.02) {
+                const isBig = Math.random() < 0.2;
+                fruits.push({
+                    x: Math.random()*780,
+                    y: -50,
+                    vy: 1 + Math.random()*2,
+                    size: isBig ? 40 : 20,
+                    points: isBig ? 50 : 10,
+                    type: isBig ? 'semangka' : 'apel'
+                });
+            }
+            requestAnimationFrame(spawnFruits);
+        }
+
+        function update() {
+            // Update player
+            player.x += player.vx;
+            player.y += player.vy;
+            if (player.x < 20) player.x = 20; if (player.x > 780) player.x = 780;
+            if (player.y < 20) player.y = 20; if (player.y > 560) player.y = 560;
+
+            // Update bullets
+            for (let i = bullets.length-1; i>=0; i--) {
+                bullets[i].y += bullets[i].vy;
+                if (bullets[i].y < 0) bullets.splice(i,1);
+            }
+
+            // Update fruits & collisions
+            for (let i = fruits.length-1; i>=0; i--) {
+                fruits[i].y += fruits[i].vy;
+                if (fruits[i].y > 620) { fruits.splice(i,1); lives--; if (lives <= 0) alert(`${username}, Game Over! Skor: ${score}`); continue; }
+
+                // Bullet-fruit collision
+                for (let j = bullets.length-1; j>=0; j--) {
+                    const dx = bullets[j].x - fruits[i].x;
+                    const dy = bullets[j].y - fruits[i].y;
+                    if (Math.sqrt(dx*dx + dy*dy) < fruits[i].size) {
+                        score += fruits[i].points;
+                        fruits.splice(i,1);
+                        bullets.splice(j,1);
+                        document.getElementById('score').textContent = score;
+                        break;
+                    }
+                }
+            }
+            document.getElementById('lives').textContent = lives;
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+
+            // Draw player (stik kontrol visual)
+            ctx.fillStyle = '#00f';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 15, 0, Math.PI*2);
+            ctx.fill();
+
+            // Draw bullets
+            ctx.fillStyle = '#ff0';
+            bullets.forEach(b => {
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 4, 0, Math.PI*2);
+                ctx.fill();
+            });
+
+            // Draw fruits
+            fruits.forEach(f => {
+                ctx.fillStyle = f.type === 'semangka' ? '#f00' : '#f80';
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.size, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = '12px Arial';
+                ctx.fillText(f.points, f.x-10, f.y+5);
+            });
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
